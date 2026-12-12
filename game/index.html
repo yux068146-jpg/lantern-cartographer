@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Cartographer</title>
+<style>
+  :root{
+    --ink:#f7ead2; --muted:#b8c7bd; --panel:#10251f; --panel2:#17342b;
+    --amber:#ffc857; --ember:#ff7a45; --teal:#37c6a3; --danger:#ff5d73;
+    --line:rgba(247,234,210,.16);
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; min-height:100vh; color:var(--ink);
+    font-family:Georgia,"Times New Roman",serif;
+    background:
+      radial-gradient(circle at 18% 0%,rgba(255,200,87,.20),transparent 34rem),
+      radial-gradient(circle at 90% 100%,rgba(55,198,163,.16),transparent 30rem),
+      linear-gradient(145deg,#071511,#0b211b 55%,#06100d);
+  }
+  .wrap{width:min(1220px,100%);margin:0 auto;padding:22px}
+  header{display:flex;align-items:end;justify-content:space-between;gap:20px;margin-bottom:16px}
+  h1{font-size:clamp(34px,5vw,62px);line-height:.92;margin:0;letter-spacing:.02em}
+  h1 span{color:var(--amber);font-style:italic}
+  .tag{color:var(--muted);font-size:17px;margin-top:8px}
+  .badge{border:1px solid var(--line);background:rgba(16,37,31,.78);border-radius:999px;padding:10px 14px;color:var(--amber);white-space:nowrap}
+  main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;align-items:start}
+  .stage,.side{background:linear-gradient(160deg,rgba(23,52,43,.94),rgba(10,29,24,.96));border:1px solid var(--line);border-radius:24px;box-shadow:0 24px 70px rgba(0,0,0,.38)}
+  .stage{position:relative;padding:14px}
+  canvas#game{display:block;width:100%;height:auto;border-radius:16px;background:#07120f}
+  .side{padding:18px}
+  .side h2{margin:0 0 10px;font-size:24px}
+  .objective{color:var(--muted);line-height:1.45;margin:0 0 16px}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+  .stat{background:rgba(255,255,255,.045);border:1px solid var(--line);border-radius:14px;padding:10px}
+  .stat b{display:block;font-size:24px;color:#fff}
+  .stat span{font-size:12px;letter-spacing:.13em;text-transform:uppercase;color:var(--muted)}
+  #minimap{display:block;width:100%;height:auto;background:#081711;border:1px solid var(--line);border-radius:14px}
+  .legend{display:flex;flex-wrap:wrap;gap:8px 14px;color:var(--muted);font-size:13px;margin:10px 0 16px}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+  .controls{line-height:1.55;color:var(--muted);border-top:1px solid var(--line);padding-top:14px}
+  kbd{background:#f7ead2;color:#14251f;border-radius:5px;padding:1px 6px;font-family:inherit;font-weight:bold}
+  .buttons{display:flex;gap:9px;flex-wrap:wrap;margin-top:16px}
+  button{cursor:pointer;border:0;border-radius:999px;padding:11px 16px;font:700 15px Georgia,serif;color:#1c1608;background:var(--amber);box-shadow:0 8px 22px rgba(255,200,87,.18)}
+  button.secondary{background:transparent;color:var(--ink);border:1px solid var(--line);box-shadow:none}
+  button:hover{filter:brightness(1.08)}
+  .overlay{
+    position:absolute;inset:14px;border-radius:16px;display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(90deg,rgba(4,13,10,.88),rgba(4,13,10,.55) 58%,rgba(4,13,10,.12));
+    padding:34px;
+  }
+  .overlay[hidden]{display:none}
+  .card{max-width:520px}
+  .eyebrow{letter-spacing:.22em;text-transform:uppercase;color:var(--teal);font-size:13px;font-weight:bold}
+  .card h2{font-size:clamp(38px,5vw,64px);line-height:.95;margin:10px 0}
+  .card p{font-size:19px;line-height:1.5;color:#e8ddc8}
+  .rules{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:20px 0}
+  .rule{background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:14px;padding:12px;line-height:1.35}
+  .rule b{color:var(--amber);display:block;margin-bottom:4px}
+  #message{min-height:28px;color:var(--amber);font-size:17px;margin-top:12px}
+  footer{color:var(--muted);text-align:center;padding:16px;font-size:14px}
+  @media(max-width:900px){main{grid-template-columns:1fr}header{align-items:start;flex-direction:column}.rules{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Lantern <span>Cartographer</span></h1>
+      <div class="tag">Map the drowned maze. Gather its light. Outrun the wardens.</div>
+    </div>
+    <div class="badge">3 depths · timed runs · living map</div>
+  </header>
+
+  <main>
+    <section class="stage" aria-label="Maze game">
+      <canvas id="game" width="920" height="690"></canvas>
+      <div class="overlay" id="overlay">
+        <div class="card">
+          <div class="eyebrow" id="overlayEyebrow">A maze worth mapping</div>
+          <h2 id="overlayTitle">Carry the last light out.</h2>
+          <p id="overlayText">Explore by lantern glow. Every corridor you witness is inked onto your map. Collect three sun-shards to unseal the gate, then escape before your oil runs dry.</p>
+          <div class="rules">
+            <div class="rule"><b>Move</b><kbd>W A S D</kbd>, arrows, or click a neighbouring tile.</div>
+            <div class="rule"><b>Collect</b>Three amber shards open the green gate.</div>
+            <div class="rule"><b>Beware</b>Red wardens steal oil and knock you back.</div>
+          </div>
+          <button id="startBtn">Begin the descent</button>
+          <button class="secondary" id="seedBtn">New maze</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="side">
+      <h2>Cartographer's ledger</h2>
+      <p class="objective" id="objective">Find 3 sun-shards, then reach the gate.</p>
+      <div class="stats">
+        <div class="stat"><span>Depth</span><b id="depth">1 / 3</b></div>
+        <div class="stat"><span>Time</span><b id="time">00:00</b></div>
+        <div class="stat"><span>Steps</span><b id="steps">0</b></div>
+        <div class="stat"><span>Score</span><b id="score">0</b></div>
+        <div class="stat"><span>Shards</span><b id="shards">◆ 0 / 3</b></div>
+        <div class="stat"><span>Lantern oil</span><b id="oil">100</b></div>
+      </div>
+      <canvas id="minimap" width="300" height="220" aria-label="Explored map"></canvas>
+      <div class="legend">
+        <span><i class="dot" style="background:#ffc857"></i>You</span>
+        <span><i class="dot" style="background:#37c6a3"></i>Gate</span>
+        <span><i class="dot" style="background:#ff7a45"></i>Shard</span>
+        <span><i class="dot" style="background:#ff5d73"></i>Warden</span>
+      </div>
+      <div class="controls">
+        <strong>Controls</strong><br>
+        Move with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrow keys. Click an adjacent floor tile to step there. <kbd>P</kbd> pauses, <kbd>R</kbd> restarts the depth.
+        <div id="message" role="status"></div>
+        <div class="buttons">
+          <button id="newBtn">New run</button>
+          <button class="secondary" id="pauseBtn">Pause</button>
+          <button class="secondary" id="soundBtn">Sound: on</button>
+        </div>
+      </div>
+    </aside>
+  </main>
+  <footer>Every run is generated from a seed. Your map remembers only what your lantern has seen.</footer>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const canvas = $("game"), ctx = canvas.getContext("2d");
+const mini = $("minimap"), mctx = mini.getContext("2d");
+const params = new URLSearchParams(location.search);
+const shot = params.get("shot") || "";
+let seed = Number(params.get("seed") || Math.floor(Math.random()*1e9));
+let rngState = seed >>> 0;
+let audioOn = true, audioCtx = null;
+
+function rand(){
+  rngState ^= rngState << 13; rngState ^= rngState >>> 17; rngState ^= rngState << 5;
+  return ((rngState >>> 0) / 4294967296);
+}
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(rand()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+const key = (x,y)=>x+","+y;
+const DIRS = [
+  {dx:0,dy:-1,wall:0,opp:2,name:"north"},
+  {dx:1,dy:0,wall:1,opp:3,name:"east"},
+  {dx:0,dy:1,wall:2,opp:0,name:"south"},
+  {dx:-1,dy:0,wall:3,opp:1,name:"west"}
+];
+
+const S = {
+  mode:"title", level:1, cols:17, rows:13, cells:[], explored:new Set(),
+  player:{x:0,y:0,px:0,py:0}, shards:[], exit:{x:16,y:12}, wardens:[],
+  steps:0, score:0, oil:100, started:0, elapsed:0, lastWarden:0, message:"", trail:[]
+};
+
+function makeMaze(cols, rows){
+  const cells = Array.from({length:rows},(_,y)=>Array.from({length:cols},(_,x)=>({
+    x,y,walls:[true,true,true,true],seen:false
+  })));
+  const stack=[cells[0][0]]; cells[0][0].seen=true;
+  while(stack.length){
+    const cur=stack[stack.length-1];
+    const next=[];
+    for(const d of DIRS){
+      const nx=cur.x+d.dx, ny=cur.y+d.dy;
+      if(nx>=0&&ny>=0&&nx<cols&&ny<rows&&!cells[ny][nx].seen) next.push({d,cell:cells[ny][nx]});
+    }
+    if(!next.length){ stack.pop(); continue; }
+    const pick=next[Math.floor(rand()*next.length)];
+    cur.walls[pick.d.wall]=false;
+    pick.cell.walls[pick.d.opp]=false;
+    pick.cell.seen=true;
+    stack.push(pick.cell);
+  }
+  // Knock through a few loops so chases have escape routes.
+  for(let i=0;i<cols*rows/18;i++){
+    const x=1+Math.floor(rand()*(cols-2)), y=1+Math.floor(rand()*(rows-2));
+    const d=DIRS[Math.floor(rand()*4)], nx=x+d.dx, ny=y+d.dy;
+    cells[y][x].walls[d.wall]=false; cells[ny][nx].walls[d.opp]=false;
+  }
+  return cells;
+}
+function distancesFrom(sx,sy){
+  const dist=new Map([[key(sx,sy),0]]), q=[{x:sx,y:sy}];
+  while(q.length){
+    const c=q.shift(), cell=S.cells[c.y][c.x];
+    for(const d of DIRS){
+      const nx=c.x+d.dx, ny=c.y+d.dy;
+      if(cell.walls[d.wall]||nx<0||ny<0||nx>=S.cols||ny>=S.rows||dist.has(key(nx,ny))) continue;
+      dist.set(key(nx,ny),dist.get(key(c.x,c.y))+1); q.push({x:nx,y:ny});
+    }
+  }
+  return dist;
+}
+function pathTo(tx,ty){
+  const prev=new Map([[key(S.player.x,S.player.y),null]]), q=[{x:S.player.x,y:S.player.y}];
+  while(q.length){
+    const c=q.shift();
+    if(c.x===tx&&c.y===ty) break;
+    const cell=S.cells[c.y][c.x];
+    for(const d of DIRS){
+      const nx=c.x+d.dx, ny=c.y+d.dy;
+      if(cell.walls[d.wall]||nx<0||ny<0||nx>=S.cols||ny>=S.rows||prev.has(key(nx,ny))) continue;
+      prev.set(key(nx,ny),c); q.push({x:nx,y:ny});
+    }
+  }
+  if(!prev.has(key(tx,ty))) return [];
+  const path=[]; let cur={x:tx,y:ty};
+  while(cur){ path.push(cur); cur=prev.get(key(cur.x,cur.y)); }
+  return path.reverse();
+}
+function setupLevel(level, keepScore=true){
+  S.level=level;
+  S.cols=[17,21,25][level-1]; S.rows=[13,15,17][level-1];
+  rngState=(seed + level*1013904223)>>>0;
+  S.cells=makeMaze(S.cols,S.rows);
+  S.player={x:0,y:0,px:0,py:0};
+  S.explored=new Set(); S.trail=[{x:0,y:0}]; S.steps=0; S.oil=100; S.elapsed=0; S.started=performance.now();
+  if(!keepScore) S.score=0;
+  const dist=distancesFrom(0,0);
+  const far=[...dist.entries()].map(([k,v])=>{const [x,y]=k.split(",").map(Number);return{x,y,v};})
+    .sort((a,b)=>b.v-a.v);
+  S.exit={x:far[0].x,y:far[0].y};
+  const candidates=shuffle(far.filter(p=>p.v>8 && !(p.x===S.exit.x&&p.y===S.exit.y)));
+  S.shards=[];
+  for(const p of candidates){
+    if(S.shards.every(s=>Math.abs(s.x-p.x)+Math.abs(s.y-p.y)>5)) S.shards.push({x:p.x,y:p.y,taken:false});
+    if(S.shards.length===3) break;
+  }
+  S.wardens=[];
+  for(const p of candidates){
+    if(S.wardens.length>=level+1) break;
+    if(p.v>10 && S.shards.every(s=>Math.abs(s.x-p.x)+Math.abs(s.y-p.y)>3))
+      S.wardens.push({x:p.x,y:p.y,px:p.x,py:p.y,home:{x:p.x,y:p.y}});
+  }
+  reveal(); updateHud();
+}
+function reveal(){
+  for(let y=0;y<S.rows;y++) for(let x=0;x<S.cols;x++){
+    const d=Math.hypot(x-S.player.x,y-S.player.y);
+    if(d<=3.35) S.explored.add(key(x,y));
+  }
+}
+function fmtTime(ms){
+  const s=Math.floor(ms/1000);
+  return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
+}
+function shardsTaken(){ return S.shards.filter(s=>s.taken).length; }
+function updateHud(){
+  $("depth").textContent=S.level+" / 3";
+  $("time").textContent=fmtTime(S.elapsed);
+  $("steps").textContent=S.steps;
+  $("score").textContent=S.score;
+  $("shards").textContent="◆ "+shardsTaken()+" / 3";
+  $("oil").textContent=Math.max(0,Math.ceil(S.oil));
+  $("objective").textContent = shardsTaken()<3
+    ? `Find ${3-shardsTaken()} more sun-shard${3-shardsTaken()===1?"":"s"}, then reach the gate.`
+    : "The gate is open. Reach the green arch and escape.";
+  $("message").textContent=S.message;
+}
+function beep(freq,dur=.08,type="sine",gain=.035){
+  if(!audioOn) return;
+  try{
+    audioCtx ||= new (window.AudioContext||window.webkitAudioContext)();
+    const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.type=type; o.frequency.value=freq; g.gain.setValueAtTime(gain,audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(.0001,audioCtx.currentTime+dur);
+    o.connect(g).connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime+dur);
+  }catch(e){}
+}
+function showOverlay(title,text,eyebrow="Lantern Cartographer",button="Continue"){
+  $("overlayTitle").textContent=title; $("overlayText").textContent=text;
+  $("overlayEyebrow").textContent=eyebrow; $("startBtn").textContent=button;
+  $("overlay").hidden=false;
+}
+function hideOverlay(){ $("overlay").hidden=true; }
+function startRun(newSeed=false){
+  if(newSeed) seed=Math.floor(Math.random()*1e9);
+  setupLevel(1,false); S.mode="playing"; S.message="The map is blank. Your lantern decides what exists.";
+  hideOverlay(); updateHud(); beep(523,.12,"triangle",.04);
+}
+function endDepth(){
+  const timeBonus=Math.max(0,900-Math.floor(S.elapsed/1000)*4);
+  const stepBonus=Math.max(0,600-S.steps*3);
+  const gained=500+timeBonus+stepBonus+Math.ceil(S.oil)*2;
+  S.score+=gained;
+  if(S.level<3){
+    S.mode="between";
+    showOverlay(`Depth ${S.level} mapped.`,
+      `You escaped in ${fmtTime(S.elapsed)} with ${S.steps} steps. +${gained} points. The next maze is larger, darker, and better patrolled.`,
+      "Gate reached","Descend deeper");
+  }else{
+    S.mode="won";
+    showOverlay("The whole maze is yours.",
+      `Final score ${S.score}. You charted all three depths and carried the last light home.`,
+      "Run complete","Play again");
+  }
+  beep(784,.22,"triangle",.05); updateHud();
+}
+function lose(reason){
+  S.mode="lost";
+  showOverlay("The lantern goes out.",reason+" Your explored map remains in the ledger — study it, then try a new route.",
+    "Run ended","Try again");
+  beep(164,.3,"sawtooth",.035);
+}
+function tryMove(dx,dy){
+  if(S.mode!=="playing") return;
+  const d=DIRS.find(v=>v.dx===dx&&v.dy===dy);
+  const cell=S.cells[S.player.y][S.player.x];
+  if(cell.walls[d.wall]){ S.message="Stone. The wall does not care how brave you feel."; beep(110,.06,"square",.02); updateHud(); return; }
+  S.player.x+=dx; S.player.y+=dy; S.steps++; S.oil-=.34;
+  S.trail.push({x:S.player.x,y:S.player.y});
+  reveal();
+  const shard=S.shards.find(s=>!s.taken&&s.x===S.player.x&&s.y===S.player.y);
+  if(shard){
+    shard.taken=true; S.score+=150; S.oil=Math.min(100,S.oil+14);
+    S.message=shardsTaken()===3?"The third shard sings. Somewhere, the gate unlocks.":"Sun-shard recovered. The map brightens.";
+    beep(880,.16,"triangle",.05);
+  }else{
+    S.message="";
+    beep(240+rand()*80,.035,"sine",.012);
+  }
+  if(S.player.x===S.exit.x&&S.player.y===S.exit.y){
+    if(shardsTaken()===3){ endDepth(); return; }
+    S.message=`The gate is sealed by ${3-shardsTaken()} missing shard${3-shardsTaken()===1?"":"s"}.`;
+  }
+  checkWardens(true);
+  if(S.oil<=0) lose("Your oil ran dry among unmapped stone.");
+  updateHud();
+}
+function checkWardens(fromPlayer=false){
+  const hit=S.wardens.find(w=>w.x===S.player.x&&w.y===S.player.y);
+  if(!hit) return;
+  S.oil-=18; S.score=Math.max(0,S.score-60);
+  S.message="A warden snatches at your lantern! Oil spills across the stones.";
+  hit.x=hit.home.x; hit.y=hit.home.y; hit.px=hit.x; hit.py=hit.y;
+  beep(98,.22,"sawtooth",.05);
+  if(S.oil<=0) lose("The wardens worried your flame to nothing.");
+}
+function moveWardens(now){
+  if(S.mode!=="playing"||now-S.lastWarden<680) return;
+  S.lastWarden=now;
+  for(const w of S.wardens){
+    const cell=S.cells[w.y][w.x];
+    const options=DIRS.filter(d=>!cell.walls[d.wall]);
+    if(!options.length) continue;
+    // Wardens drift toward the player when close, otherwise patrol.
+    options.sort((a,b)=>{
+      const da=Math.abs(w.x+a.dx-S.player.x)+Math.abs(w.y+a.dy-S.player.y);
+      const db=Math.abs(w.x+b.dx-S.player.x)+Math.abs(w.y+b.dy-S.player.y);
+      return da-db;
+    });
+    const d=(Math.abs(w.x-S.player.x)+Math.abs(w.y-S.player.y)<=5&&rand()<.72)
+      ? options[0] : options[Math.floor(rand()*options.length)];
+    w.x+=d.dx; w.y+=d.dy;
+  }
+  checkWardens(); updateHud();
+}
+function draw(){
+  const W=canvas.width,H=canvas.height;
+  ctx.clearRect(0,0,W,H);
+  const grad=ctx.createRadialGradient(W/2,H/2,80,W/2,H/2,620);
+  grad.addColorStop(0,"#173b30"); grad.addColorStop(1,"#050d0a");
+  ctx.fillStyle=grad; ctx.fillRect(0,0,W,H);
+  const pad=34, cw=(W-pad*2)/S.cols, ch=(H-pad*2)/S.rows, cell=Math.min(cw,ch);
+  const ox=(W-cell*S.cols)/2, oy=(H-cell*S.rows)/2;
+  // Floor and explored memory
+  for(let y=0;y<S.rows;y++) for(let x=0;x<S.cols;x++){
+    const seen=S.explored.has(key(x,y));
+    const d=Math.hypot(x-S.player.px,y-S.player.py);
+    const lit=Math.max(0,1-d/4.2);
+    if(!seen && shot!=="title") continue;
+    ctx.fillStyle=seen?`rgba(${38+lit*55},${74+lit*48},${58+lit*25},${.48+lit*.52})`:"rgba(24,45,38,.35)";
+    ctx.fillRect(ox+x*cell+1,oy+y*cell+1,cell-2,cell-2);
+    if((x+y)%7===0&&seen){
+      ctx.fillStyle="rgba(255,234,190,.10)";
+      ctx.beginPath();ctx.arc(ox+(x+.5)*cell,oy+(y+.5)*cell,cell*.08,0,7);ctx.fill();
+    }
+  }
+  // Chalk trail: the route your own feet have proven.
+  ctx.fillStyle="rgba(255,200,87,.38)";
+  for(const p of S.trail){
+    ctx.beginPath();
+    ctx.arc(ox+(p.x+.5)*cell,oy+(p.y+.5)*cell,Math.max(1.6,cell*.055),0,7);
+    ctx.fill();
+  }
+  // Exit gate
+  if(S.explored.has(key(S.exit.x,S.exit.y))||shot==="title"){
+    const ex=ox+S.exit.x*cell, ey=oy+S.exit.y*cell;
+    ctx.save();
+    ctx.shadowColor="#37c6a3";ctx.shadowBlur=shardsTaken()===3?24:8;
+    ctx.strokeStyle=shardsTaken()===3?"#7dffd4":"#2d8f78";ctx.lineWidth=Math.max(3,cell*.11);
+    ctx.beginPath();ctx.arc(ex+cell/2,ey+cell*.72,cell*.34,Math.PI,0);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(ex+cell*.16,ey+cell*.72);ctx.lineTo(ex+cell*.16,ey+cell*.94);
+    ctx.moveTo(ex+cell*.84,ey+cell*.72);ctx.lineTo(ex+cell*.84,ey+cell*.94);ctx.stroke();
+    ctx.restore();
+  }
+  // Shards
+  for(const s of S.shards){
+    if(s.taken||(!S.explored.has(key(s.x,s.y))&&shot!=="title")) continue;
+    const cx=ox+(s.x+.5)*cell, cy=oy+(s.y+.5)*cell;
+    ctx.save();ctx.shadowColor="#ffc857";ctx.shadowBlur=18;ctx.fillStyle="#ffd166";
+    ctx.beginPath();ctx.moveTo(cx,cy-cell*.32);ctx.lineTo(cx+cell*.22,cy);ctx.lineTo(cx,cy+cell*.32);ctx.lineTo(cx-cell*.22,cy);ctx.closePath();ctx.fill();ctx.restore();
+  }
+  // Walls
+  ctx.lineCap="round";
+  for(let y=0;y<S.rows;y++) for(let x=0;x<S.cols;x++){
+    if(!S.explored.has(key(x,y))&&shot!=="title") continue;
+    const c=S.cells[y][x], px=ox+x*cell, py=oy+y*cell;
+    const d=Math.hypot(x-S.player.px,y-S.player.py), lit=Math.max(.25,1-d/5);
+    ctx.strokeStyle=`rgba(238,220,184,${.34+lit*.62})`;
+    ctx.lineWidth=Math.max(2.4,cell*.13);
+    const seg=(x1,y1,x2,y2)=>{ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();};
+    if(c.walls[0]) seg(px,py,px+cell,py);
+    if(c.walls[1]) seg(px+cell,py,px+cell,py+cell);
+    if(c.walls[2]) seg(px,py+cell,px+cell,py+cell);
+    if(c.walls[3]) seg(px,py,px,py+cell);
+  }
+  // Wardens
+  for(const w of S.wardens){
+    if(!S.explored.has(key(w.x,w.y))) continue;
+    const cx=ox+(w.px+.5)*cell, cy=oy+(w.py+.5)*cell;
+    ctx.save();ctx.shadowColor="#ff5d73";ctx.shadowBlur=16;
+    ctx.fillStyle="#3b1020";ctx.beginPath();ctx.arc(cx,cy,cell*.34,0,7);ctx.fill();
+    ctx.fillStyle="#ff5d73";
+    ctx.beginPath();ctx.arc(cx-cell*.13,cy-cell*.05,cell*.055,0,7);ctx.arc(cx+cell*.13,cy-cell*.05,cell*.055,0,7);ctx.fill();
+    ctx.strokeStyle="#ff8fa3";ctx.lineWidth=2;ctx.beginPath();ctx.arc(cx,cy+cell*.13,cell*.14,.15*Math.PI,.85*Math.PI);ctx.stroke();
+    ctx.restore();
+  }
+  // Lantern glow + player
+  const px=ox+(S.player.px+.5)*cell, py=oy+(S.player.py+.5)*cell;
+  const glow=ctx.createRadialGradient(px,py,4,px,py,cell*4.4);
+  glow.addColorStop(0,"rgba(255,205,92,.42)");glow.addColorStop(.45,"rgba(255,154,61,.13)");glow.addColorStop(1,"rgba(255,154,61,0)");
+  ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);
+  ctx.save();ctx.shadowColor="#ffc857";ctx.shadowBlur=22;
+  ctx.fillStyle="#fff3cf";ctx.beginPath();ctx.arc(px,py,cell*.27,0,7);ctx.fill();
+  ctx.fillStyle="#17342b";ctx.beginPath();ctx.arc(px-cell*.09,py-cell*.04,cell*.045,0,7);ctx.arc(px+cell*.09,py-cell*.04,cell*.045,0,7);ctx.fill();
+  ctx.strokeStyle="#b96a1b";ctx.lineWidth=3;ctx.strokeRect(px+cell*.17,py-cell*.05,cell*.2,cell*.28);
+  ctx.fillStyle="#ffc857";ctx.beginPath();ctx.arc(px+cell*.27,py+cell*.09,cell*.07,0,7);ctx.fill();
+  ctx.restore();
+  drawMini();
+}
+function drawMini(){
+  const W=mini.width,H=mini.height;mctx.clearRect(0,0,W,H);
+  mctx.fillStyle="#081711";mctx.fillRect(0,0,W,H);
+  const cell=Math.min((W-20)/S.cols,(H-20)/S.rows);
+  const ox=(W-cell*S.cols)/2, oy=(H-cell*S.rows)/2;
+  for(let y=0;y<S.rows;y++)for(let x=0;x<S.cols;x++){
+    if(!S.explored.has(key(x,y))) continue;
+    mctx.fillStyle="rgba(86,145,119,.72)";
+    mctx.fillRect(ox+x*cell+.5,oy+y*cell+.5,cell-1,cell-1);
+  }
+  const dot=(x,y,color,r=3)=>{mctx.fillStyle=color;mctx.beginPath();mctx.arc(ox+(x+.5)*cell,oy+(y+.5)*cell,r,0,7);mctx.fill();};
+  for(const s of S.shards) if(!s.taken&&S.explored.has(key(s.x,s.y))) dot(s.x,s.y,"#ff7a45",3);
+  if(S.explored.has(key(S.exit.x,S.exit.y))) dot(S.exit.x,S.exit.y,"#37c6a3",4);
+  for(const w of S.wardens) if(S.explored.has(key(w.x,w.y))) dot(w.x,w.y,"#ff5d73",3);
+  dot(S.player.x,S.player.y,"#ffc857",4);
+  mctx.strokeStyle="rgba(247,234,210,.25)";mctx.strokeRect(ox,oy,cell*S.cols,cell*S.rows);
+}
+let lastFrame=performance.now();
+function frame(now){
+  const dt=Math.min(50,now-lastFrame); lastFrame=now;
+  if(S.mode==="playing"){
+    S.elapsed+=dt; S.oil-=dt*.00115;
+    if(S.oil<=0){S.oil=0;lose("Your oil ran dry among unmapped stone.");}
+    moveWardens(now);
+    if(Math.floor(now/250)!==Math.floor((now-dt)/250)) updateHud();
+  }
+  const ease=1-Math.pow(.0015,dt/1000);
+  S.player.px+=(S.player.x-S.player.px)*ease;
+  S.player.py+=(S.player.y-S.player.py)*ease;
+  for(const w of S.wardens){w.px+=(w.x-w.px)*ease;w.py+=(w.y-w.py)*ease;}
+  draw();
+  requestAnimationFrame(frame);
+}
+function prepareShot(){
+  if(!shot) return;
+  if(shot==="play"){
+    S.mode="playing"; hideOverlay();
+    const target=S.shards[0];
+    const path=pathTo(target.x,target.y);
+    const stop=path[Math.min(path.length-1,Math.floor(path.length*.72))]||{x:0,y:0};
+    S.player.x=stop.x;S.player.y=stop.y;S.player.px=stop.x;S.player.py=stop.y;
+    for(const p of path.slice(0,path.indexOf(stop)+1)){
+      S.player.x=p.x;S.player.y=p.y;reveal();
+    }
+    S.player.x=stop.x;S.player.y=stop.y;S.player.px=stop.x;S.player.py=stop.y;reveal();
+    S.steps=47;S.elapsed=83000;S.oil=76;S.score=300;
+    if(S.shards[1]) S.shards[1].taken=true;
+    S.message="One shard recovered. The map remembers the way back.";
+  }
+  if(shot==="win"){
+    S.mode="won"; S.level=3; setupLevel(3,false);
+    S.shards.forEach(s=>s.taken=true);
+    S.player.x=S.exit.x;S.player.y=S.exit.y;S.player.px=S.exit.x;S.player.py=S.exit.y;
+    for(let y=0;y<S.rows;y++)for(let x=0;x<S.cols;x++)S.explored.add(key(x,y));
+    S.steps=128;S.elapsed=154000;S.oil=41;S.score=2860;
+    showOverlay("The whole maze is yours.",
+      "Final score 2860. You charted all three depths and carried the last light home.",
+      "Run complete","Play again");
+  }
+  updateHud();
+}
+window.addEventListener("keydown",e=>{
+  const k=e.key.toLowerCase();
+  const map={arrowup:[0,-1],w:[0,-1],arrowright:[1,0],d:[1,0],arrowdown:[0,1],s:[0,1],arrowleft:[-1,0],a:[-1,0]};
+  if(map[k]){e.preventDefault();tryMove(...map[k]);}
+  if(k==="p") togglePause();
+  if(k==="r"&&S.mode==="playing"){setupLevel(S.level);S.message="Depth restarted. The ink fades; the lesson remains.";updateHud();}
+  if(k===" "||k==="enter"){
+    if(S.mode==="title"||S.mode==="won"||S.mode==="lost") startRun(S.mode!=="title");
+    else if(S.mode==="between"){setupLevel(S.level+1);S.mode="playing";hideOverlay();}
+  }
+});
+canvas.addEventListener("click",e=>{
+  if(S.mode!=="playing") return;
+  const r=canvas.getBoundingClientRect();
+  const x=(e.clientX-r.left)*canvas.width/r.width, y=(e.clientY-r.top)*canvas.height/r.height;
+  const pad=34, cell=Math.min((canvas.width-pad*2)/S.cols,(canvas.height-pad*2)/S.rows);
+  const ox=(canvas.width-cell*S.cols)/2, oy=(canvas.height-cell*S.rows)/2;
+  const tx=Math.floor((x-ox)/cell), ty=Math.floor((y-oy)/cell);
+  const dx=tx-S.player.x, dy=ty-S.player.y;
+  if(Math.abs(dx)+Math.abs(dy)===1) tryMove(dx,dy);
+});
+function togglePause(){
+  if(S.mode==="playing"){S.mode="paused";showOverlay("Paused.","Your lantern waits. The wardens, politely, wait too.","Paused","Resume");}
+  else if(S.mode==="paused"){S.mode="playing";hideOverlay();}
+}
+$("startBtn").addEventListener("click",()=>{
+  if(S.mode==="between"){setupLevel(S.level+1);S.mode="playing";hideOverlay();updateHud();}
+  else if(S.mode==="paused") togglePause();
+  else startRun(S.mode==="won"||S.mode==="lost");
+});
+$("seedBtn").addEventListener("click",()=>{seed=Math.floor(Math.random()*1e9);setupLevel(1,false);S.mode="title";updateHud();});
+$("newBtn").addEventListener("click",()=>startRun(true));
+$("pauseBtn").addEventListener("click",togglePause);
+$("soundBtn").addEventListener("click",()=>{
+  audioOn=!audioOn;$("soundBtn").textContent="Sound: "+(audioOn?"on":"off");
+});
+setupLevel(1,false);
+prepareShot();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
